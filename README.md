@@ -1,34 +1,41 @@
 # BSM DATA SUBS
 
-A mobile-responsive Nigerian data and airtime platform starter built with Next.js, TypeScript, PostgreSQL, Prisma and Paystack. This commit establishes the application structure, account authentication, wallet ledger, Paystack wallet funding and a role-protected admin overview.
+Mobile-responsive Nigerian services platform built with Next.js, TypeScript, PostgreSQL, Prisma and Auth.js.
 
-## Project structure
+## This stage includes
 
-- `src/app/` — public landing page, dashboard, admin overview and server API routes.
-- `src/app/api/auth/` — Auth.js credential sign-in session endpoints.
-- `src/app/api/register/` — validated user registration with bcrypt password hashing.
-- `src/app/api/payments/` — authenticated Paystack initialization and signed webhook processing.
-- `src/lib/` — Prisma client and authentication configuration.
-- `prisma/schema.prisma` — users, roles, wallets, payment transactions, service orders and Auth.js models.
+- Validated registration with bcrypt password hashing, automatic wallet creation and credential login.
+- Protected user dashboard with wallet balance, funding, transaction history and order history.
+- Paystack funding initialization and signature-checked, idempotent wallet-credit webhook.
+- MTN, Airtel, Glo and 9mobile data/airtime interfaces with Nigerian-number validation.
+- Role-gated admin dashboard connected to database counts, wallet funding totals, transactions and service-order records.
+- Responsive desktop/mobile account navigation and server-side authorization.
 
-## Run locally
+## Local setup
 
 1. Install Node.js 20+ and a PostgreSQL database.
-2. Copy `.env.example` to `.env.local`; set `DATABASE_URL`, a random `AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL`.
-3. Install packages: `npm install`.
-4. Generate Prisma Client and create the database tables: `npx prisma generate && npx prisma migrate dev --name init`.
-5. Start the app: `npm run dev` and open `http://localhost:3000`.
-6. Register via `/register` (registration screen is the next UI task; the validated API is available at `POST /api/register` with `{ "name", "email", "password" }`). Sign-in screen is also still to be added; Auth.js credentials are ready at `/api/auth`.
+2. Copy `.env.example` to `.env.local`; set `DATABASE_URL`, a long random `AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL`.
+3. Install dependencies: `npm install`.
+4. Generate the Prisma client and apply the initial schema: `npx prisma generate && npx prisma migrate dev --name init`.
+5. Run checks with `npm run lint` (TypeScript check) and build with `npm run build`.
+6. Start the development server: `npm run dev`, then open `http://localhost:3000`.
+7. Register at `/register`, sign in at `/login`, and use the dashboard. Registration creates the user and zero-balance wallet atomically via Prisma nested create.
 
-## Payment setup
+## Paystack setup needed for wallet funding
 
-Set `PAYSTACK_SECRET_KEY` using a Paystack test key first. In the Paystack dashboard, configure the webhook URL as `https://YOUR_HOST/api/payments/webhook`. Wallet funding initialization requires an authenticated session and JSON `{ "amountNaira": 1000 }` at `POST /api/payments/initialize`. It returns an `authorizationUrl`; the wallet is credited only after a valid signed `charge.success` event with matching reference, NGN currency and amount. Test payment flows before enabling live keys.
+Set `PAYSTACK_SECRET_KEY` to a Paystack test secret key. Configure the provider's webhook URL to `https://YOUR_HOST/api/payments/webhook`; use HTTPS in deployment. The app creates a pending funding record before initializing checkout. It credits the wallet only on a valid HMAC-signed `charge.success` event whose reference, amount and NGN currency match the stored pending funding transaction. The webhook claims a pending transaction exactly once to avoid duplicate credits. Test the complete flow with Paystack test mode before switching credentials to live mode.
 
-## Important remaining work before production
+## VTU integration still requires external setup
 
-- Build sign-in and registration forms and connect the dashboard funding form to the JSON endpoint (the present pages are the responsive UI foundation).
-- Choose a Nigerian VTU/data provider, implement its authenticated API adapter, product catalog, purchase reconciliation, idempotency, timeout handling and refunds. The schema supports orders, but purchases are intentionally not simulated or sent to an unconfigured vendor.
-- Create the first admin securely by changing a registered user's `role` to `ADMIN` directly through a controlled database/admin operation. Never trust a client-provided role.
-- Add rate limiting, email verification/password reset, audit logs, monitoring, automated tests, backup/retention policies and a deployment review. Protect secret environment variables and use HTTPS in production.
+The data and airtime pages intentionally do not submit orders or deduct wallets. Live purchases require all of the following before safely enabling fulfillment:
 
-The repository is an initial implementation, not a claim that data/airtime fulfillment is live. Provider credentials and account setup are required before real VTU transactions can be completed.
+1. Select and contract with a Nigerian VTU provider that supports MTN, Airtel, Glo and 9mobile.
+2. Obtain provider API credentials and endpoint/product documentation; configure `VTU_API_BASE_URL` and `VTU_API_KEY` as server-only secrets.
+3. Implement and test that provider's product catalog, purchase adapter, idempotency, status reconciliation, timeouts, reversal/refund behavior and wallet ledger entries.
+4. Only then enable submission and debit handling. Do not treat `.env.example` values, a successful HTTP request or an unverified callback as proof of a delivered service.
+
+The current provider fields alone do not enable VTU orders. Plans and prices are intentionally not invented or represented as live.
+
+## Admin and production notes
+
+A new registration is always a regular `USER`. To promote an admin, use a controlled database operation (for example Prisma Studio in a protected environment) to set that user's role to `ADMIN`; there is no public role assignment endpoint. Before production, add rate limiting, email verification, password recovery, audit/monitoring, automated tests, backups, privacy/retention review and deployment security checks. Never commit `.env.local` or provider/payment secrets.
